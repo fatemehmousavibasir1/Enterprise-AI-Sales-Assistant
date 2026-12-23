@@ -1,0 +1,126 @@
+
+.login-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #fffbf0;
+  direction: rtl;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 430px;
+  padding: 38px;
+  border-radius: 22px;
+  background: white;
+  border: 1px solid #eee8dc;
+  box-shadow: 0 15px 50px rgba(57, 47, 90, 0.09);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 30px;
+  color: #392f5a;
+}
+
+.login-brand-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: #ff8f11;
+}
+
+.login-brand strong {
+  display: block;
+  font-size: 21px;
+}
+
+.login-brand span {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.login-card h1 {
+  margin: 0 0 8px;
+  color: #392f5a;
+  font-size: 27px;
+}
+
+.login-description {
+  margin: 0 0 28px;
+  color: #817d8c;
+  font-size: 14px;
+}
+
+.login-field {
+  margin-bottom: 18px;
+}
+
+.login-field label {
+  display: block;
+  margin-bottom: 8px;
+  color: #392f5a;
+  font-weight: 700;
+}
+
+.login-field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid #e6e1eb;
+  border-radius: 10px;
+  outline: none;
+  background: #fff;
+  color: #27243a;
+}
+
+.login-field input:focus {
+  border-color: #ff8f11;
+  box-shadow: 0 0 0 3px rgba(255, 143, 17, 0.1);
+}
+
+.login-error {
+  margin-bottom: 16px;
+  padding: 11px;
+  border-radius: 9px;
+  color: #b42318;
+  background: #fff0ed;
+  font-size: 13px;
+}
+
+.login-submit {
+  width: 100%;
+  height: 49px;
+  border: 0;
+  border-radius: 10px;
+  background: #ff8f11;
+  color: white;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-submit:hover {
+  background: #ed8007;
+}
+
+.login-submit:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.login-footer {
+  margin-top: 24px;
+  text-align: center;
+  color: #9993a2;
+  font-size: 12px;
+}

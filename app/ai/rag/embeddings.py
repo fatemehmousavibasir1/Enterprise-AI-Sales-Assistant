@@ -11,6 +11,9 @@ class EmbeddingError(Exception):
 
 
 class OpenRouterEmbeddingClient:
+
+    EXPECTED_DIMENSIONS = 3072
+
     def __init__(self) -> None:
         if not settings.openrouter_api_key:
             raise EmbeddingError(
@@ -25,11 +28,14 @@ class OpenRouterEmbeddingClient:
         self,
         texts: list[str],
     ) -> list[list[float]]:
+
         if not texts:
             return []
 
         if any(not text.strip() for text in texts):
-            raise ValueError("Embedding input cannot contain empty text.")
+            raise ValueError(
+                "Embedding input cannot contain empty text."
+            )
 
         payload = {
             "model": self.model,
@@ -40,8 +46,6 @@ class OpenRouterEmbeddingClient:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "http://localhost",
-            "X-Title": "Enterprise AI Sales Assistant",
         }
 
         try:
@@ -54,45 +58,66 @@ class OpenRouterEmbeddingClient:
                 response.raise_for_status()
 
         except httpx.HTTPStatusError as exc:
-            status_code = exc.response.status_code
             raise EmbeddingError(
-                f"Embedding API returned HTTP {status_code}."
-            ) from exc
+                f"Embedding API returned HTTP "
+                f"{exc.response.status_code}."
+            ) from None
 
-        except httpx.RequestError as exc:
+        except httpx.RequestError:
             raise EmbeddingError(
                 "Could not connect to the embedding provider."
-            ) from exc
+            ) from None
 
         try:
             result: dict[str, Any] = response.json()
             data = result["data"]
 
             if len(data) != len(texts):
-                raise ValueError("Unexpected number of embeddings.")
+                raise ValueError(
+                    "Unexpected number of embeddings."
+                )
 
-            data = sorted(data, key=lambda item: item["index"])
+            data = sorted(
+                data,
+                key=lambda item: item["index"],
+            )
+
             embeddings = [
                 item["embedding"] for item in data
             ]
 
-            if any(not isinstance(vector, list) for vector in embeddings):
-                raise ValueError("Invalid embedding vector.")
-
-            dimensions = {len(vector) for vector in embeddings}
-
-            if len(dimensions) != 1:
-                raise ValueError("Embedding dimensions are inconsistent.")
-
             if any(
-                not all(isinstance(value, (int, float)) for value in vector)
+                not isinstance(vector, list)
                 for vector in embeddings
             ):
-                raise ValueError("Embedding contains non-numeric values.")
-
-            if dimensions != {4096}:
                 raise ValueError(
-                    f"Expected 4096 dimensions, received {dimensions}."
+                    "Invalid embedding vector."
+                )
+
+            dimensions = {
+                len(vector) for vector in embeddings
+            }
+
+            if len(dimensions) != 1:
+                raise ValueError(
+                    "Embedding dimensions are inconsistent."
+                )
+
+            if dimensions != {self.EXPECTED_DIMENSIONS}:
+                raise ValueError(
+                    f"Expected {self.EXPECTED_DIMENSIONS} "
+                    f"dimensions, received {dimensions}."
+                )
+
+            if any(
+                not all(
+                    isinstance(value, (int, float))
+                    for value in vector
+                )
+                for vector in embeddings
+            ):
+                raise ValueError(
+                    "Embedding contains non-numeric values."
                 )
 
             return embeddings
@@ -102,7 +127,11 @@ class OpenRouterEmbeddingClient:
                 f"Invalid embedding API response: {exc}"
             ) from exc
 
-    def embed_query(self, text: str) -> list[float]:
+    def embed_query(
+        self,
+        text: str,
+    ) -> list[float]:
+
         if not text.strip():
             raise ValueError("Query cannot be empty.")
 

@@ -108,6 +108,39 @@ class ConversationService:
             db.rollback()
             raise
 
+
+
+    def list_conversations(
+        self,
+        db: Session,
+        user_id: int,
+        limit: int = 100,
+    ) -> list[Conversation]:
+
+        if not 1 <= limit <= 200:
+            raise ConversationError(
+                "Conversation limit must be between 1 and 200."
+            )
+
+        conversations = db.scalars(
+            select(Conversation)
+            .where(
+                Conversation.user_id == user_id,
+                Conversation.is_active.is_(True),
+            )
+            .order_by(
+                desc(Conversation.updated_at),
+                desc(Conversation.created_at),
+            )
+            .limit(limit)
+        ).all()
+
+        return list(conversations)
+
+
+
+
+
     def get_history(
         self,
         db: Session,

@@ -20,15 +20,10 @@ class OpenRouterChatClient:
         self.base_url = settings.openrouter_base_url.rstrip("/")
         self.model = settings.openrouter_chat_model
 
-    def _request(
-        self,
-        payload: dict,
-    ) -> dict:
+    def _request(self, payload: dict) -> dict:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "http://localhost",
-            "X-Title": "Enterprise AI Sales Assistant",
         }
 
         try:
@@ -40,8 +35,7 @@ class OpenRouterChatClient:
                 )
 
                 response.raise_for_status()
-
-            data = response.json()
+                data = response.json()
 
             choices = data.get("choices", [])
 
@@ -57,8 +51,7 @@ class OpenRouterChatClient:
                     "The model returned an invalid message."
                 )
 
-            usage = data.get("usage", {})
-
+            usage = data.get("usage") or {}
 
             return {
                 "message": message,
@@ -71,15 +64,22 @@ class OpenRouterChatClient:
                     "total_tokens": usage.get("total_tokens"),
                 },
             }
+
         except httpx.HTTPStatusError as exc:
             status_code = exc.response.status_code
+
             raise LLMError(
-                f"OpenRouter returned HTTP {status_code}."
+                f"LLM provider returned HTTP {status_code}."
             ) from None
 
         except httpx.RequestError:
             raise LLMError(
-                "Could not connect to OpenRouter."
+                "Could not connect to the LLM provider."
+            ) from None
+
+        except ValueError:
+            raise LLMError(
+                "The LLM provider returned invalid JSON."
             ) from None
 
     def generate(
@@ -175,6 +175,7 @@ class OpenRouterChatClient:
                 f"message_keys={result.get('message_keys')}, "
                 f"usage={result.get('usage')}"
             )
+
         return {
             "content": content.strip() if content else None,
             "tool_calls": tool_calls,

@@ -89,6 +89,38 @@ def create_conversation(
         ) from exc
 
 
+@router.get("/conversations")
+def list_conversations(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        conversations = conversation_service.list_conversations(
+            db=db,
+            user_id=user.id,
+            limit=100,
+        )
+
+        return {
+            "total": len(conversations),
+            "items": [
+                serialize_conversation(item)
+                for item in conversations
+            ],
+        }
+
+    except ConversationError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        ) from exc
+
+    except Exception as exc:
+        logger.exception("Failed to list conversations")
+        raise HTTPException(
+            status_code=500,
+            detail="Could not list conversations.",
+        ) from exc
 @router.get("/conversations/{conversation_id}")
 def get_conversation_history(
     conversation_id: uuid.UUID,

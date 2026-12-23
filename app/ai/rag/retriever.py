@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 from app.ai.rag.embeddings import OpenRouterEmbeddingClient
 
 
+EXPECTED_DIMENSIONS = 3072
+
+
 class KnowledgeRetriever:
 
     def __init__(self):
@@ -20,7 +23,7 @@ class KnowledgeRetriever:
         top_k: int = 5,
     ) -> list[dict]:
         """
-        Semantic search over complete knowledge documents.
+        Semantic search using Gemini 3072-dimensional embeddings.
 
         Only active documents valid on as_of_date are retrieved.
         Each document has one embedding; no chunking is used.
@@ -34,6 +37,12 @@ class KnowledgeRetriever:
 
         query_vector = self.embedding_client.embed_query(query)
 
+        if len(query_vector) != EXPECTED_DIMENSIONS:
+            raise ValueError(
+                f"Expected {EXPECTED_DIMENSIONS} dimensions, "
+                f"received {len(query_vector)}."
+            )
+
         result = db.execute(
             text("""
                 SELECT
@@ -44,11 +53,12 @@ class KnowledgeRetriever:
                     valid_to,
                     source_path,
                     1 - (
-                        embedding <=> CAST(:query_vector AS vector(4096))
+                        embedding_gemini
+                        <=> CAST(:query_vector AS vector(3072))
                     ) AS similarity
                 FROM app.knowledge_documents
                 WHERE is_active = TRUE
-                  AND embedding IS NOT NULL
+                  AND embedding_gemini IS NOT NULL
                   AND (
                       valid_from IS NULL
                       OR valid_from <= :as_of_date
@@ -58,7 +68,8 @@ class KnowledgeRetriever:
                       OR valid_to >= :as_of_date
                   )
                 ORDER BY
-                    embedding <=> CAST(:query_vector AS vector(4096))
+                    embedding_gemini
+                    <=> CAST(:query_vector AS vector(3072))
                 LIMIT :top_k
             """),
             {

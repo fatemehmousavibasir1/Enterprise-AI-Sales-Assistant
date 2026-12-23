@@ -10,6 +10,9 @@ from app.ai.rag.embeddings import OpenRouterEmbeddingClient
 from app.ai.rag.loader import load_documents
 
 
+EXPECTED_DIMENSIONS = 3072
+
+
 def calculate_content_hash(content: str) -> str:
     return hashlib.sha256(
         content.encode("utf-8")
@@ -17,9 +20,6 @@ def calculate_content_hash(content: str) -> str:
 
 
 def calculate_document_hash(document) -> str:
-    """
-    Detect changes in all document metadata and content.
-    """
     payload = {
         "document_id": document.document_id,
         "title": document.title,
@@ -51,43 +51,52 @@ def index_knowledge_documents(
     knowledge_dir: Path | None = None,
 ) -> dict:
     """
-    Index complete Markdown documents.
+    Force full re-embedding of all Markdown documents
+    using the new 3072-dimensional embedding model.
 
-    Each file is one retrieval unit.
-    No chunking or overlap is performed.
-
-    Embeddings are recalculated only when document content changes.
-    Metadata-only changes update the database without an API call.
+    Old embeddings in the `embedding` column are preserved.
+    New embeddings are stored in `embedding_gemini`.
     """
 
-    if knowledge_dir is None:
-        documents = load_documents()
-    else:
-        documents = load_documents(Path(knowledge_dir))
+    documents = (
+        load_documents()
+        if knowledge_dir is None
+        else load_documents(Path(knowledge_dir))
+    )
 
     try:
-        existing_rows = db.execute(
-            text("""
-                SELECT
-                    document_id,
-                    content_hash,
-                    content,
-                    is_active
-                FROM app.knowledge_documents
-            """)
-        ).mappings().all()
+        if not documents:
+            raise ValueError(
+                "No knowledge documents were found. "
+                "Indexing was cancelled."
+            )
 
-        existing = {
-            row["document_id"]: row
-            for row in existing_rows
-        }
+        # Generate embeddings for ALL documents.
+        embedding_client = OpenRouterEmbeddingClient()
 
-        current_document_ids = {
+        vectors = embedding_client.embed_documents(
+            [document.content for document in documents]
+        )
+
+        if len(vectors) != len(documents):
+            raise ValueError(
+                "Embedding count does not match document count."
+            )
+
+        # Validate all vectors before writing anything.
+        for document, vector in zip(documents, vectors):
+            if len(vector) != EXPECTED_DIMENSIONS:
+                raise ValueError(
+                    f"Invalid embedding dimensions for "
+                    f"{document.document_id}: {len(vector)}"
+                )
+
+        # Update database only after all embeddings succeed.
+        current_document_ids = [
             document.document_id
             for document in documents
-        }
+        ]
 
-        # Deactivate documents removed from the knowledge directory.
         db.execute(
             text("""
                 UPDATE app.knowledge_documents
@@ -100,66 +109,10 @@ def index_knowledge_documents(
                       )
                   )
             """),
-            {"document_ids": list(current_document_ids)},
+            {"document_ids": current_document_ids},
         )
 
-        new_documents = []
-        metadata_updates = []
-        unchanged_count = 0
-
-        for document in documents:
-            old = existing.get(document.document_id)
-
-            if old is None:
-                new_documents.append(document)
-                continue
-
-            new_hash = calculate_document_hash(document)
-            old_content_hash = calculate_content_hash(
-                old["content"]
-            )
-            new_content_hash = calculate_content_hash(
-                document.content
-            )
-
-            if old["content_hash"] == new_hash and old["is_active"]:
-                unchanged_count += 1
-                continue
-
-            if (
-                old["is_active"]
-                and old_content_hash == new_content_hash
-            ):
-                # Only metadata changed: reuse the existing embedding.
-                metadata_updates.append(document)
-            else:
-                # New document, changed content, or reactivated document.
-                new_documents.append(document)
-
-        # Generate embeddings only for new/changed content.
-        vectors = []
-
-        if new_documents:
-            embedding_client = OpenRouterEmbeddingClient()
-
-            vectors = embedding_client.embed_documents(
-                [document.content for document in new_documents]
-            )
-
-            if len(vectors) != len(new_documents):
-                raise ValueError(
-                    "Embedding count does not match document count."
-                )
-
-        indexed_count = 0
-
-        for document, vector in zip(new_documents, vectors):
-            if len(vector) != 4096:
-                raise ValueError(
-                    f"Invalid embedding dimensions for "
-                    f"{document.document_id}: {len(vector)}"
-                )
-
+        for document, vector in zip(documents, vectors):
             db.execute(
                 text("""
                     INSERT INTO app.knowledge_documents (
@@ -170,7 +123,7 @@ def index_knowledge_documents(
                         valid_to,
                         source_path,
                         content_hash,
-                        embedding,
+                        embedding_gemini,
                         is_active,
                         updated_at
                     )
@@ -182,7 +135,7 @@ def index_knowledge_documents(
                         :valid_to,
                         :source_path,
                         :content_hash,
-                        CAST(:embedding AS vector(4096)),
+                        CAST(:embedding AS vector(3072)),
                         TRUE,
                         NOW()
                     )
@@ -194,7 +147,7 @@ def index_knowledge_documents(
                         valid_to = EXCLUDED.valid_to,
                         source_path = EXCLUDED.source_path,
                         content_hash = EXCLUDED.content_hash,
-                        embedding = EXCLUDED.embedding,
+                        embedding_gemini = EXCLUDED.embedding_gemini,
                         is_active = TRUE,
                         updated_at = NOW()
                 """),
@@ -210,47 +163,14 @@ def index_knowledge_documents(
                 },
             )
 
-            indexed_count += 1
-
-        # Update metadata without regenerating embeddings.
-        metadata_updated_count = 0
-
-        for document in metadata_updates:
-            db.execute(
-                text("""
-                    UPDATE app.knowledge_documents
-                    SET title = :title,
-                        valid_from = :valid_from,
-                        valid_to = :valid_to,
-                        source_path = :source_path,
-                        content_hash = :content_hash,
-                        updated_at = NOW()
-                    WHERE document_id = :document_id
-                """),
-                {
-                    "document_id": document.document_id,
-                    "title": document.title,
-                    "valid_from": document.valid_from,
-                    "valid_to": document.valid_to,
-                    "source_path": document.source_path,
-                    "content_hash": calculate_document_hash(document),
-                },
-            )
-
-            metadata_updated_count += 1
-
         db.commit()
 
         return {
             "total_documents": len(documents),
-            "indexed": indexed_count,
-            "metadata_updated": metadata_updated_count,
-            "unchanged": unchanged_count,
-            "status": (
-                "success"
-                if indexed_count or metadata_updated_count
-                else "up_to_date"
-            ),
+            "indexed": len(documents),
+            "embedding_model": embedding_client.model,
+            "embedding_dimensions": EXPECTED_DIMENSIONS,
+            "status": "success",
         }
 
     except Exception:

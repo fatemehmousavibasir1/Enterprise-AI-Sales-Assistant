@@ -14,15 +14,15 @@ class Settings(BaseSettings):
     openrouter_api_key: str | None = None
 
     openrouter_base_url: str = (
-        "https://openrouter.ai/api/v1"
+        "https://api.gapgpt.ir/v1"
     )
 
     openrouter_embedding_model: str = (
-        "qwen/qwen3-embedding-8b"
+        "gemini-embedding-2"
     )
 
     openrouter_chat_model: str = (
-        "qwen/qwen3.6-flash"
+        "gapgpt-gemma-26b-a4b"
     )
 
     model_config = SettingsConfigDict(

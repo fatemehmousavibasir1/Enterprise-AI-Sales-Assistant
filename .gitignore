@@ -37,3 +37,8 @@ erp/pgdata/
 *.bak
 *.swp
 erp-starter.zip
+# Node.js
+node_modules/
+**/node_modules/
+dist/
+**/dist/
