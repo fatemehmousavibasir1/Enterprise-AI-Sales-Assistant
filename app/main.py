@@ -1,0 +1,46 @@
+
+from fastapi import FastAPI, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.database.connection import get_db, check_database_connection
+
+from app.api.auth import router as auth_router
+from app.api.analytics import router as analytics_router
+from app.api.quotations import router as quotations_router
+from app.api.assistant import router as assistant_router
+
+
+app = FastAPI(
+    title=settings.app_name,
+    version="1.0.0",
+    description="Enterprise AI Sales Assistant API",
+)
+
+
+app.include_router(auth_router)
+app.include_router(analytics_router)
+app.include_router(quotations_router)
+app.include_router(assistant_router)
+
+
+@app.get("/")
+def root():
+    return {
+        "message": "Enterprise AI Sales Assistant is running",
+        "status": "ok",
+    }
+
+
+@app.get("/health")
+def health(db: Session = Depends(get_db)):
+    if not check_database_connection():
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection failed",
+        )
+
+    return {
+        "status": "healthy",
+        "database": "connected",
+    }
