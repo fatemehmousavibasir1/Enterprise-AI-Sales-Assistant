@@ -15,6 +15,7 @@ from app.api.auth import get_current_user
 from app.database.connection import get_db
 from app.database.models import User
 from app.tools.factory import build_tool_registry
+from app.instructions.service import InstructionService
 
 
 logger = logging.getLogger(__name__)
@@ -180,8 +181,25 @@ def chat(
         # 4. Build role-scoped tools.
         registry = build_tool_registry(db, user)
 
-        # 5. Run AI agent.
-        agent = SalesAssistantAgent(registry=registry)
+        # 5. Load active administrator instructions.
+        active_instructions = InstructionService.list_instructions(
+            db=db,
+            active_only=True,
+        )
+
+        dynamic_instructions = [
+            {
+                "title": item.title,
+                "instruction": item.instruction,
+            }
+            for item in active_instructions[:20]
+        ]
+
+        # 6. Run AI agent with dynamic instructions.
+        agent = SalesAssistantAgent(
+            registry=registry,
+            dynamic_instructions=dynamic_instructions,
+        )
 
         result = agent.run(
             user_message=request.message,
@@ -193,7 +211,7 @@ def chat(
         ):
             raise AgentError("Agent returned an invalid response.")
 
-        # 6. Persist tool execution traces.
+        # 7. Persist tool execution traces.
         for trace in result.get("tool_trace", []):
             conversation_service.add_message(
                 db=db,
@@ -214,7 +232,7 @@ def chat(
                 model=result.get("model"),
             )
 
-        # 7. Save final assistant response.
+        # 8. Save final assistant response.
         usage = result.get("usage") or {}
 
         assistant_message = conversation_service.add_message(
@@ -227,7 +245,7 @@ def chat(
             completion_tokens=usage.get("completion_tokens", 0),
         )
 
-        # 8. Return response.
+        # 9. Return response.
         return {
             "conversation_id": str(conversation.id),
             "answer": result["answer"],
